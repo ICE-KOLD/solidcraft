@@ -659,17 +659,33 @@ mod tests {
         assert_eq!(crate::scenario::count_of("body_gizmo:faces"), None);
     }
 
+    /// The world axes point where the camera poses them: an axis seen end-on has its tip at the
+    /// triad's origin, the others point right and up on the screen (bherbruck's review of #20031).
     #[test]
-    fn the_axes_stand_beside_the_body() {
+    fn the_axes_stand_beside_the_body_pointing_as_the_camera_poses_them() {
         let mut h = boxed();
         custom(&mut h);
-        h.call("ui.view", json!({"view": "iso"}));
-        h.frames(2);
-        // The world axes stand beside the body: X, Y and Z as
-        // the camera poses them, in the axis colours, named at their tips.
-        for letter in ["x", "y", "z"] {
-            assert!(crate::scenario::handle_at(&format!("body_gizmo:axis:{letter}")).is_some(), "{letter} stands beside the body");
-        }
+        let tips = |h: &mut crate::scenario::Harness, view: &str| {
+            h.call("ui.view", json!({"view": view}));
+            h.frames(2);
+            ["x", "y", "z"].map(|l| {
+                crate::scenario::handle_at(&format!("body_gizmo:axis:{l}")).unwrap_or_else(|| panic!("{l} stands beside the body in {view}"))
+            })
+        };
+        let near = |a: egui::Pos2, b: egui::Pos2| (a - b).length() < 1.5;
+
+        // Front: X points right, Z up, Y away from the viewer, so its tip sits on the origin,
+        // which is level with X's tip and plumb under Z's.
+        let [x, y, z] = tips(&mut h, "front");
+        assert!(x.x > z.x + 5.0, "front: X's tip right of Z's ({x:?}, {z:?})");
+        assert!(z.y < x.y - 5.0, "front: Z's tip above X's ({z:?}, {x:?})");
+        assert!(near(y, egui::pos2(z.x, x.y)), "front: Y's tip at the triad's origin ({y:?})");
+
+        // Top: X points right, Y up, Z at the viewer, so its tip sits on the origin.
+        let [x, y, z] = tips(&mut h, "top");
+        assert!(x.x > y.x + 5.0, "top: X's tip right of Y's ({x:?}, {y:?})");
+        assert!(y.y < x.y - 5.0, "top: Y's tip above X's ({y:?}, {x:?})");
+        assert!(near(z, egui::pos2(y.x, x.y)), "top: Z's tip at the triad's origin ({z:?})");
     }
 
     /// The Custom View Navigator panel's World axes box: on by default, off hides the axes, and
